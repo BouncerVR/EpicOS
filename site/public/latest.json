@@ -1,7 +1,7 @@
 {
-  "versionCode": 89,
-  "sha256": "1c6d744d8dc45bcc7ee34791b82dc544562b0a673a43e167874b24eca649cb83",
-  "versionName": "1.85",
-  "url": "https://site-c0714dc1eddf490f93214697617b6e06.freebuff.page/EpicOS-1.85.apk",
-  "notes": "App drawer filters: Apps, Locked and Hidden lists (hidden asks for the lock PIN)"
+  "versionCode": 90,
+  "sha256": "39bb65a2ec1b1289999d471c1df8ab2f749187886f84b9da420f233046f30438",
+  "versionName": "1.86",
+  "url": "https://site-c0714dc1eddf490f93214697617b6e06.freebuff.page/EpicOS-1.86.apk",
+  "notes": "Home screen: holding an app without moving it opens its full menu again (remove from home, app info, folder, rename\u2026), and a lost drag no longer blocks later long presses"
 }

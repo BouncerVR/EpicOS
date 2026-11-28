@@ -29,7 +29,9 @@ default home app. Each version installs over the previous one (same signing key)
 - Long-press menus: Open, App info, rename, change icon, add/remove from home or dock,
   put in folder, reset name & icon
 - Drag to rearrange: long-press a home or dock icon and drag it onto another slot
-  (home ↔ dock works too); a long-press without dragging still opens the app menu
+  (home ↔ dock works too). Holding an icon without moving it opens the same menu as the
+  drawer: Open, App info, rename, change icon, hide, lock, put in folder and **remove from
+  home** — a small wobble of the finger still counts as a hold, not a move
 - Paged home screens: up to 16 apps per page; adding an app when every page is full
   creates a new page, and you swipe sideways or tap the dots to change pages
 - Folders: long-press an app → "Put in folder" (or drag an app straight onto an

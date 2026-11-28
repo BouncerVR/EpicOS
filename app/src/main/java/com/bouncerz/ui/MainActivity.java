@@ -202,6 +202,11 @@ public class MainActivity extends EpicActivity {
     private boolean dragMoved;
     private boolean dragEnded;
     private View dragSourceView;
+    /** True once the system has delivered any event for the drag in progress. */
+    private boolean dragEventsSeen;
+    /** Where the finger first sat during a drag, in screen pixels; NaN until known. */
+    private float dragOriginX = Float.NaN;
+    private float dragOriginY = Float.NaN;
     private int dragFromPage = 0;
     private int currentPage = -1;
     private LinearLayout pageDots;
@@ -4695,14 +4700,14 @@ public class MainActivity extends EpicActivity {
                     case DragEvent.ACTION_DRAG_STARTED:
                         return dragEntry != null || dragFolder != null;
                     case DragEvent.ACTION_DRAG_ENTERED:
+                        dragEventsSeen = true;
                         row.setAlpha(0.72f);
-                        trackDragEdge(row, event.getX());
                         return true;
                     case DragEvent.ACTION_DRAG_LOCATION:
-                        trackDragEdge(row, event.getX());
-                        if (zone != dragFromZone
-                                || baseIndex + slotForX(row, event.getX(), slots) != dragFromIndex) {
-                            dragMoved = true;
+                        dragEventsSeen = true;
+                        noteDragTravel(row, event.getX(), event.getY());
+                        if (dragMoved) {
+                            trackDragEdge(row, event.getX());
                         }
                         return true;
                     case DragEvent.ACTION_DRAG_EXITED:
@@ -4712,7 +4717,12 @@ public class MainActivity extends EpicActivity {
                         return true;
                     case DragEvent.ACTION_DROP:
                         row.setAlpha(1f);
-                        dropOn(zone, baseIndex + slotForX(row, event.getX(), slots));
+                        endDragTurn();
+                        // A hold that barely drifted is still a long press: the app keeps its
+                        // slot and the menu opens when the finger lifts.
+                        if (dragMoved) {
+                            dropOn(zone, baseIndex + slotForX(row, event.getX(), slots));
+                        }
                         return true;
                     case DragEvent.ACTION_DRAG_ENDED:
                         row.setAlpha(1f);
@@ -4726,7 +4736,7 @@ public class MainActivity extends EpicActivity {
     }
 
     private void beginDrag(View view, AppEntry entry, int zone, int index) {
-        if (dragEntry != null || dragFolder != null) {
+        if (!claimDrag(view)) {
             return;
         }
         dragEntry = entry;
@@ -4735,24 +4745,32 @@ public class MainActivity extends EpicActivity {
         dragFromPage = currentPage;
         dragMoved = false;
         dragEnded = false;
+        dragEventsSeen = false;
+        handler.postDelayed(dragWatchdog, 30000L);
         endDragTurn();
         dragSourceView = view;
         Fx.lift(view);
+        boolean started;
         try {
             ClipData data = ClipData.newPlainText("Epic OS", entry.label);
             View.DragShadowBuilder shadow = new View.DragShadowBuilder(view);
-            view.startDragAndDrop(data, shadow, null, 0);
+            started = view.startDragAndDrop(data, shadow, null, 0);
         } catch (Throwable t) {
-            Fx.drop(view);
-            dragSourceView = null;
-            dragEntry = null;
-            dragFromZone = DRAG_NONE;
-            dragFromIndex = -1;
+            started = false;
+        }
+        if (!started) {
+            // Some windows and devices refuse to start a drag. The hold still has to
+            // open the menu it promises instead of doing nothing at all.
+            dragEnded = true;
+            resetDragState();
+            showAppMenu(entry, zone == DRAG_DOCK ? WHERE_DOCK : WHERE_HOME, index);
+        } else {
+            handler.postDelayed(dragCheck, 700L);
         }
     }
 
     private void beginDragFolder(View view, AppRepo.Folder folder, int index) {
-        if (dragEntry != null || dragFolder != null) {
+        if (!claimDrag(view)) {
             return;
         }
         dragFolder = folder;
@@ -4761,21 +4779,120 @@ public class MainActivity extends EpicActivity {
         dragFromPage = currentPage;
         dragMoved = false;
         dragEnded = false;
+        dragEventsSeen = false;
+        handler.postDelayed(dragWatchdog, 30000L);
         endDragTurn();
         dragSourceView = view;
         Fx.lift(view);
+        boolean started;
         try {
             ClipData data = ClipData.newPlainText("Epic OS", folder.name);
             View.DragShadowBuilder shadow = new View.DragShadowBuilder(view);
-            view.startDragAndDrop(data, shadow, null, 0);
+            started = view.startDragAndDrop(data, shadow, null, 0);
         } catch (Throwable t) {
-            Fx.drop(view);
-            dragSourceView = null;
-            dragFolder = null;
-            dragFromZone = DRAG_NONE;
-            dragFromIndex = -1;
+            started = false;
+        }
+        if (!started) {
+            dragEnded = true;
+            resetDragState();
+            showFolderMenu(folder);
+        } else {
+            handler.postDelayed(dragCheck, 700L);
         }
     }
+
+    /**
+     * Claims the one drag slot for a new gesture. A drag whose end event never arrived — the
+     * home was rebuilt underneath it, or the system dropped it — must not swallow every later
+     * long press, so a leftover gesture is cleared unless its tile is still on screen.
+     */
+    private boolean claimDrag(View view) {
+        if (dragEntry == null && dragFolder == null) {
+            return true;
+        }
+        if (dragSourceView != null && dragSourceView.isAttachedToWindow()) {
+            return false;
+        }
+        resetDragState();
+        return true;
+    }
+
+    /**
+     * A real drag means the finger travelled a clear distance; a press that only wobbles stays
+     * a long press, so its menu is never lost to a slot the finger happened to cross.
+     */
+    private void noteDragTravel(View row, float x, float y) {
+        int[] at = new int[2];
+        row.getLocationOnScreen(at);
+        float screenX = at[0] + x;
+        float screenY = at[1] + y;
+        if (Float.isNaN(dragOriginX)) {
+            dragOriginX = screenX;
+            dragOriginY = screenY;
+            return;
+        }
+        if (dragMoved) {
+            return;
+        }
+        int slop = Ui.dp(this, 16);
+        if (Math.abs(screenX - dragOriginX) > slop || Math.abs(screenY - dragOriginY) > slop) {
+            dragMoved = true;
+        }
+    }
+
+    /** Drops every trace of a drag, whoever ended it. */
+    private void resetDragState() {
+        endDragTurn();
+        if (dragSourceView != null) {
+            Fx.drop(dragSourceView);
+            dragSourceView = null;
+        }
+        dragEntry = null;
+        dragFolder = null;
+        dragFromZone = DRAG_NONE;
+        dragFromIndex = -1;
+        dragMoved = false;
+        dragOriginX = Float.NaN;
+        dragOriginY = Float.NaN;
+        dragEventsSeen = false;
+        handler.removeCallbacks(dragWatchdog);
+        handler.removeCallbacks(dragCheck);
+    }
+
+    /** A drag that never reports its end is cleared eventually instead of blocking home. */
+    private final Runnable dragWatchdog = new Runnable() {
+        @Override
+        public void run() {
+            finishDrag();
+        }
+    };
+
+    /**
+     * A long press promises the menu. If the system accepted the drag but never delivered a
+     * single drag event for it, the menu opens anyway instead of the hold doing nothing.
+     */
+    private final Runnable dragCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (dragEntry == null && dragFolder == null) {
+                return;
+            }
+            if (dragMoved || dragEventsSeen) {
+                return;
+            }
+            AppEntry entry = dragEntry;
+            AppRepo.Folder folder = dragFolder;
+            int zone = dragFromZone;
+            int index = dragFromIndex;
+            dragEnded = true;
+            resetDragState();
+            if (folder != null) {
+                showFolderMenu(folder);
+            } else if (entry != null) {
+                showAppMenu(entry, zone == DRAG_DOCK ? WHERE_DOCK : WHERE_HOME, index);
+            }
+        }
+    };
 
     /** A long press without movement opens the menu; a real drag moves the tile. */
     private void finishDrag() {
@@ -4783,21 +4900,12 @@ public class MainActivity extends EpicActivity {
             return;
         }
         dragEnded = true;
-        endDragTurn();
-        if (dragSourceView != null) {
-            Fx.drop(dragSourceView);
-            dragSourceView = null;
-        }
         AppEntry entry = dragEntry;
         AppRepo.Folder folder = dragFolder;
         int zone = dragFromZone;
         int index = dragFromIndex;
         boolean stayed = !dragMoved;
-        dragEntry = null;
-        dragFolder = null;
-        dragFromZone = DRAG_NONE;
-        dragFromIndex = -1;
-        dragMoved = false;
+        resetDragState();
         if (stayed && folder != null) {
             showFolderMenu(folder);
         } else if (stayed && entry != null) {
