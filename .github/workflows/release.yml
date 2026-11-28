@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish tag and release for the current build version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^VERSION_NAME="\(.*\)"$/\1/p' build.sh)"
+          if [ -z "$VERSION" ]; then
+            echo "Could not read VERSION_NAME from build.sh"
+            exit 1
+          fi
+          APK="dist/EpicOS-$VERSION.apk"
+          TAG="v$VERSION"
+          if [ ! -f "$APK" ]; then
+            echo "No signed APK at $APK; skipping release"
+            exit 0
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"
+            exit 0
+          fi
+          TARGET="$(git log -1 --format=%H -- "$APK")"
+          git tag -f "$TAG" "$TARGET"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" "$APK" \
+            --title "Epic OS $VERSION" \
+            --generate-notes \
+            --verify-tag
