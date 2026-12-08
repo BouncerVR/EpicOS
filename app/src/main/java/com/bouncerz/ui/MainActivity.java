@@ -234,6 +234,8 @@ public class MainActivity extends EpicActivity {
 
     /** 0 small phone, 1 phone, 2 large, 3 extra large. Drives tile and dialog sizing. */
     private int widthClass = 1;
+    /** Slots per home row; phones keep four, tablets spread one page over more columns. */
+    private int homeColumns = AppRepo.PAGE_COLUMNS;
     private int tileDp = 48;
     /** Density the tile sizes were last built for, so a change from setup is picked up. */
     private int appliedDensity = 1;
@@ -1029,9 +1031,14 @@ public class MainActivity extends EpicActivity {
         Fx.rise(allAppsButton, 230L, 8);
     }
 
-    /** The home canvas, top row first; each row owns PAGE_COLUMNS slots. */
+    /** The home canvas, top row first; each row owns homeColumns slots. */
     private LinearLayout[] homeRows() {
         return new LinearLayout[]{favRowTop, favRow0, favRow1, favRow2};
+    }
+
+    /** Rows a page needs at the current column count: four on a phone, two on a wide tablet. */
+    private int homeRowCount() {
+        return (AppRepo.PAGE_SLOTS + homeColumns - 1) / homeColumns;
     }
 
     private void rebuildHome() {
@@ -1047,14 +1054,17 @@ public class MainActivity extends EpicActivity {
         }
 
         LinearLayout[] rows = homeRows();
-        for (LinearLayout row : rows) {
-            row.removeAllViews();
+        int usedRows = Math.min(rows.length, homeRowCount());
+        for (int i = 0; i < rows.length; i++) {
+            rows[i].removeAllViews();
+            // A tablet needs fewer, wider rows; the unused ones step out of the stack.
+            rows[i].setVisibility(i < usedRows ? View.VISIBLE : View.GONE);
         }
         AppRepo.Page page = repo.page(currentPage);
         for (int i = 0; i < AppRepo.PAGE_SLOTS; i++) {
-            // Six rows filled top down: one row sits above where the canvas used to start and
-            // two more below it, so a tile can be dragged a row higher or two rows lower.
-            LinearLayout row = rows[Math.min(rows.length - 1, i / AppRepo.PAGE_COLUMNS)];
+            // Filled top down, row by row: one row sits above where the canvas used to start
+            // and two more below it, so a tile can be dragged a row higher or lower.
+            LinearLayout row = rows[Math.min(rows.length - 1, i / homeColumns)];
             View slot;
             if (i < page.slots.size()) {
                 AppRepo.Slot homeSlot = page.slots.get(i);
@@ -1155,9 +1165,9 @@ public class MainActivity extends EpicActivity {
         int heightDp = Math.round(homeContainer.getHeight()
                 / getResources().getDisplayMetrics().density);
         applyWidthClass(Math.min(widthDp, heightDp));
-        // On a tablet the launcher keeps a comfortable column instead of stretching four
-        // tiles across the whole panel; on a phone this leaves the normal 22dp inset.
-        int maxContent = Ui.dp(this, widthClass >= 2 ? 640 : 520);
+        // On a tablet the launcher widens its canvas so eight tiles have room; a phone keeps
+        // its normal 22dp inset and a 520dp rim.
+        int maxContent = Ui.dp(this, widthClass >= 3 ? 820 : widthClass == 2 ? 700 : 520);
         int side = Math.max(Ui.dp(this, widthClass == 0 ? 16 : 22), (widthPx - maxContent) / 2);
         if (homeContainer.getPaddingLeft() != side) {
             homeContainer.setPadding(side, homeContainer.getPaddingTop(), side,
@@ -1168,7 +1178,8 @@ public class MainActivity extends EpicActivity {
         // The drawer is about width, not device class: a landscape phone can take six
         // columns too, and a portrait phone keeps four.
         if (drawerPanel != null) {
-            int drawerSide = Math.max(Ui.dp(this, 20), (widthPx - Ui.dp(this, 720)) / 2);
+            int drawerSide = Math.max(Ui.dp(this, 20),
+                    (widthPx - Ui.dp(this, widthClass >= 3 ? 900 : 720)) / 2);
             drawerPanel.setPadding(drawerSide, drawerPanel.getPaddingTop(), drawerSide,
                     drawerPanel.getPaddingBottom());
             int drawerDp = Math.round((widthPx - 2 * drawerSide)
@@ -1191,11 +1202,12 @@ public class MainActivity extends EpicActivity {
         overflowStep = 0;
         int level = FIT_BUDGET.length - 1;
         for (int i = 0; i < FIT_BUDGET.length; i++) {
-            // Bigger tiles (tablets) need taller rows than the table assumes.
-            // The table budgets three rows; the canvas now has PAGE_ROWS, so pay for the
-            // rows and gaps it does not know about, plus any tile growth over its row height.
-            int extraRows = AppRepo.PAGE_ROWS - 3;
-            int tileExtra = AppRepo.PAGE_ROWS * Math.max(0, (tileDp + 19) - FIT_ROW[i])
+            // Bigger tiles (tablets) need taller rows than the table assumes. The table
+            // budgets three rows; a page can show more or fewer, so pay for the rows and gaps
+            // it does not know about, plus any tile growth over its row height.
+            int pageRows = homeRowCount();
+            int extraRows = pageRows - 3;
+            int tileExtra = pageRows * Math.max(0, (tileDp + 19) - FIT_ROW[i])
                     + extraRows * (FIT_ROW[i] + FIT_GAP[i])
                     + FIT_ROW[i] + FIT_GAP[i];
             int dockExtra = Math.max(0, (dockTileDp + 12) - FIT_DOCK[i]);
@@ -1267,6 +1279,11 @@ public class MainActivity extends EpicActivity {
         }
         widthClass = next;
         appliedDensity = density;
+        // One page still holds PAGE_SLOTS tiles; a tablet only lays them out over more columns
+        // and fewer rows, so a saved home keeps its order on every screen size.
+        int nextColumns = next >= 3 ? 8 : next == 2 ? 6 : AppRepo.PAGE_COLUMNS;
+        boolean columnsChanged = nextColumns != homeColumns;
+        homeColumns = nextColumns;
         if (next == 0) {
             tileDp = 44;
             dockTileDp = 46;
@@ -1286,8 +1303,9 @@ public class MainActivity extends EpicActivity {
             drawerIconDp = 60;
             drawerLabelSp = 12f;
         } else {
-            tileDp = 60;
-            dockTileDp = 62;
+            // Eight columns leave room for fuller tiles than the old four-column canvas.
+            tileDp = 64;
+            dockTileDp = 66;
             labelSp = 12f;
             drawerIconDp = 64;
             drawerLabelSp = 12.5f;
@@ -1306,6 +1324,9 @@ public class MainActivity extends EpicActivity {
             homeLevel = -1;
             rebuildHome();
             rebuildDock();
+            if (columnsChanged) {
+                setupDropTargets();
+            }
             if (keep >= 0) {
                 applyHomeLevel(keep);
             }
@@ -4685,8 +4706,15 @@ public class MainActivity extends EpicActivity {
 
     private void setupDropTargets() {
         LinearLayout[] rows = homeRows();
+        int usedRows = Math.min(rows.length, homeRowCount());
         for (int i = 0; i < rows.length; i++) {
-            attachDropTarget(rows[i], DRAG_HOME, i * AppRepo.PAGE_COLUMNS, AppRepo.PAGE_COLUMNS);
+            if (i >= usedRows) {
+                rows[i].setOnDragListener(null);
+                continue;
+            }
+            int base = i * homeColumns;
+            int slots = Math.min(homeColumns, AppRepo.PAGE_SLOTS - base);
+            attachDropTarget(rows[i], DRAG_HOME, base, slots);
         }
         attachDropTarget(dockRow, DRAG_DOCK, 0, AppRepo.DOCK_SLOTS);
     }

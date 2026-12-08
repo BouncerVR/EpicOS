@@ -21,6 +21,10 @@ default home app. Each version installs over the previous one (same signing key)
 - Battery chip with charging indicator
 - Home grid: 16 favourites in four rows (one row above the old three), filled by
   dragging apps out of the drawer
+- Tablets, foldables and Chromebooks: the same 16 slots reflow to the screen - four
+  columns on a phone, six on a mid-size display and eight on a large one - with bigger
+  tiles, a wider centred canvas, a roomier drawer and a readable setup column. Rotation,
+  split-screen and freeform resizing re-flow the home without losing the layout
 - Dock: 5 slots
 - A fresh install starts with the essentials already in place: Google, YouTube, Gmail,
   Maps, Photos, Play Store, Calendar and Settings on the first page, and phone, messages,
@@ -110,6 +114,10 @@ Bump `VERSION_NAME` / `VERSION_CODE` in `build.sh`, run `./build.sh`, then
 `python3 tools/make_feed.py "notes"` to stage the new APK and `latest.json` in `site/`,
 and deploy that folder. The feed lives at
 `https://site-c0714dc1eddf490f93214697617b6e06.freebuff.page/latest.json`.
+
+Pushing to `main` also publishes the GitHub Release: `.github/workflows/release.yml`
+tags the commit that carries `dist/EpicOS-<version>.apk` as `v<version>` and attaches
+the APK to the release, so every shipped build shows up under Releases.
 
 ## Permissions
 

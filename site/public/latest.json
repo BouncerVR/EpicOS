@@ -1,7 +1,7 @@
 {
-  "versionCode": 90,
-  "sha256": "39bb65a2ec1b1289999d471c1df8ab2f749187886f84b9da420f233046f30438",
-  "versionName": "1.86",
-  "url": "https://site-c0714dc1eddf490f93214697617b6e06.freebuff.page/EpicOS-1.86.apk",
-  "notes": "Home screen: holding an app without moving it opens its full menu again (remove from home, app info, folder, rename\u2026), and a lost drag no longer blocks later long presses"
+  "versionCode": 91,
+  "sha256": "cb3041da6bc520267d6db464a6a11dccee8af2128676a08a3949b23ee4412876",
+  "versionName": "1.87",
+  "url": "https://site-c0714dc1eddf490f93214697617b6e06.freebuff.page/EpicOS-1.87.apk",
+  "notes": "Tablet support: home pages reflow to six or eight columns on large screens with bigger tiles, a wider centred canvas, a roomier drawer and a readable setup column; rotation, split-screen and resizing keep the layout."
 }

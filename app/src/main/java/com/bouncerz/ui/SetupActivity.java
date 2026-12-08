@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -154,6 +155,13 @@ public class SetupActivity extends EpicActivity {
 
     // ---------------------------------------------------------------- skeleton
 
+    /** Keeps setup copy in a readable column on a tablet instead of across the whole panel. */
+    private int setupSide(int baseDp) {
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        return Math.max(Ui.dp(this, baseDp),
+                (metrics.widthPixels - Ui.dp(this, 720)) / 2);
+    }
+
     private void render() {
         pal = Palette.of(prefs.accentColor(), prefs.light());
         getWindow().setBackgroundDrawable(new ColorDrawable(pal.bgTop));
@@ -174,7 +182,7 @@ public class SetupActivity extends EpicActivity {
         scroll.setVerticalScrollBarEnabled(false);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        int side = Ui.dp(this, 22);
+        int side = setupSide(22);
         page.setPadding(side, Ui.dp(this, 6), side, Ui.dp(this, 24));
         scroll.addView(page, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -402,7 +410,8 @@ public class SetupActivity extends EpicActivity {
     // ----------------------------------------------------------------- welcome
 
     private void buildWelcome() {
-        page.setPadding(Ui.dp(this, 26), Ui.dp(this, 40), Ui.dp(this, 26), Ui.dp(this, 28));
+        int side = setupSide(26);
+        page.setPadding(side, Ui.dp(this, 40), side, Ui.dp(this, 28));
 
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
