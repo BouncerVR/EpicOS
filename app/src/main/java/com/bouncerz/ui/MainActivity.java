@@ -201,6 +201,8 @@ public class MainActivity extends EpicActivity {
     private int dragFromIndex = -1;
     private boolean dragMoved;
     private boolean dragEnded;
+    /** True once the drop has been handed to the layout, so it never runs twice. */
+    private boolean dragDropped;
     private View dragSourceView;
     /** True once the system has delivered any event for the drag in progress. */
     private boolean dragEventsSeen;
@@ -4717,6 +4719,130 @@ public class MainActivity extends EpicActivity {
             attachDropTarget(rows[i], DRAG_HOME, base, slots);
         }
         attachDropTarget(dockRow, DRAG_DOCK, 0, AppRepo.DOCK_SLOTS);
+        attachHomeDragTarget();
+    }
+
+    /**
+     * The whole home takes the drag as well as the rows. A tile carried past the edge of the
+     * grid is over the home's side margin, where no row hears it; without this the page never
+     * turns and the release lands nowhere.
+     */
+    private void attachHomeDragTarget() {
+        if (homeContainer == null) {
+            return;
+        }
+        final int slack = Ui.dp(this, 44);
+        homeContainer.setOnDragListener(new View.OnDragListener() {
+            @Override
+            public boolean onDrag(View view, DragEvent event) {
+                switch (event.getAction()) {
+                    case DragEvent.ACTION_DRAG_STARTED:
+                        dragEventsSeen = true;
+                        return dragEntry != null || dragFolder != null;
+                    case DragEvent.ACTION_DRAG_LOCATION:
+                        dragEventsSeen = true;
+                        noteDragTravel(homeContainer, event.getX(), event.getY());
+                        if (dragMoved && favoritesGrid != null) {
+                            float x = event.getX() - favoritesGrid.getX();
+                            float roof = favoritesGrid.getY() - slack;
+                            float floor = favoritesGrid.getY() + favoritesGrid.getHeight() + slack;
+                            if (event.getY() >= roof && event.getY() <= floor) {
+                                trackDragEdge(favoritesGrid.getWidth(), x);
+                            } else {
+                                disarmDragTurn();
+                            }
+                        }
+                        return true;
+                    case DragEvent.ACTION_DROP:
+                        clearRowTints();
+                        endDragTurn();
+                        if (dragMoved) {
+                            dropAt(event.getX(), event.getY());
+                        }
+                        return true;
+                    case DragEvent.ACTION_DRAG_ENDED:
+                        clearRowTints();
+                        finishDrag();
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
+    /** Puts every dragged-over row back to full strength after a drop or a cancelled drag. */
+    private void clearRowTints() {
+        LinearLayout[] rows = homeRows();
+        for (int i = 0; i < rows.length; i++) {
+            rows[i].setAlpha(1f);
+        }
+        if (dockRow != null) {
+            dockRow.setAlpha(1f);
+        }
+    }
+
+    /**
+     * Maps a release point anywhere on the home to the slot under it, or the nearest one, so a
+     * tile let go beside or between the rows still lands where the finger meant it to.
+     */
+    private void dropAt(float x, float y) {
+        if (homeContainer == null) {
+            return;
+        }
+        int[] root = new int[2];
+        homeContainer.getLocationOnScreen(root);
+        float screenX = root[0] + x;
+        float screenY = root[1] + y;
+        if (dockRow != null && dockShelf != null && dockShelf.getHeight() > 0) {
+            int[] shelf = new int[2];
+            dockShelf.getLocationOnScreen(shelf);
+            int reach = Ui.dp(this, 10);
+            if (screenY >= shelf[1] - reach
+                    && screenY <= shelf[1] + dockShelf.getHeight() + reach) {
+                int[] dockAt = new int[2];
+                dockRow.getLocationOnScreen(dockAt);
+                float perSlot = dockRow.getWidth() / (float) AppRepo.DOCK_SLOTS;
+                int slot = perSlot <= 0 ? 0 : (int) ((screenX - dockAt[0]) / perSlot);
+                dropOn(DRAG_DOCK, clamp(slot, 0, AppRepo.DOCK_SLOTS - 1));
+                return;
+            }
+        }
+        LinearLayout[] rows = homeRows();
+        int usedRows = Math.min(rows.length, homeRowCount());
+        int bestRow = 0;
+        float bestGap = Float.MAX_VALUE;
+        for (int i = 0; i < usedRows; i++) {
+            if (rows[i].getHeight() <= 0) {
+                continue;
+            }
+            int[] at = new int[2];
+            rows[i].getLocationOnScreen(at);
+            float gap = 0f;
+            if (screenY < at[1]) {
+                gap = at[1] - screenY;
+            } else if (screenY > at[1] + rows[i].getHeight()) {
+                gap = screenY - (at[1] + rows[i].getHeight());
+            }
+            if (gap < bestGap) {
+                bestGap = gap;
+                bestRow = i;
+            }
+        }
+        int base = bestRow * homeColumns;
+        int columns = Math.min(homeColumns, AppRepo.PAGE_SLOTS - base);
+        if (columns <= 0 || rows[bestRow].getWidth() <= 0) {
+            return;
+        }
+        int[] at = new int[2];
+        rows[bestRow].getLocationOnScreen(at);
+        float perSlot = rows[bestRow].getWidth() / (float) columns;
+        int column = (int) ((screenX - at[0]) / perSlot);
+        dropOn(DRAG_HOME, base + clamp(column, 0, columns - 1));
+    }
+
+    private int clamp(int value, int low, int high) {
+        return Math.max(low, Math.min(value, high));
     }
 
     private void attachDropTarget(final LinearLayout row, final int zone, final int baseIndex,
@@ -4726,6 +4852,9 @@ public class MainActivity extends EpicActivity {
             public boolean onDrag(View view, DragEvent event) {
                 switch (event.getAction()) {
                     case DragEvent.ACTION_DRAG_STARTED:
+                        // The system answering at all means the drag is alive: the menu
+                        // fallback must not take the tile away from the finger later.
+                        dragEventsSeen = true;
                         return dragEntry != null || dragFolder != null;
                     case DragEvent.ACTION_DRAG_ENTERED:
                         dragEventsSeen = true;
@@ -4735,7 +4864,7 @@ public class MainActivity extends EpicActivity {
                         dragEventsSeen = true;
                         noteDragTravel(row, event.getX(), event.getY());
                         if (dragMoved) {
-                            trackDragEdge(row, event.getX());
+                            trackDragEdge(row.getWidth(), event.getX());
                         }
                         return true;
                     case DragEvent.ACTION_DRAG_EXITED:
@@ -4773,6 +4902,7 @@ public class MainActivity extends EpicActivity {
         dragFromPage = currentPage;
         dragMoved = false;
         dragEnded = false;
+        dragDropped = false;
         dragEventsSeen = false;
         handler.postDelayed(dragWatchdog, 30000L);
         endDragTurn();
@@ -4807,6 +4937,7 @@ public class MainActivity extends EpicActivity {
         dragFromPage = currentPage;
         dragMoved = false;
         dragEnded = false;
+        dragDropped = false;
         dragEventsSeen = false;
         handler.postDelayed(dragWatchdog, 30000L);
         endDragTurn();
@@ -4880,6 +5011,7 @@ public class MainActivity extends EpicActivity {
         dragFromZone = DRAG_NONE;
         dragFromIndex = -1;
         dragMoved = false;
+        dragDropped = false;
         dragOriginX = Float.NaN;
         dragOriginY = Float.NaN;
         dragEventsSeen = false;
@@ -4961,11 +5093,10 @@ public class MainActivity extends EpicActivity {
      * for a moment and the next screen slides in underneath it. The page only turns once per
      * visit to the edge, so the finger has to travel back towards the middle to turn again.
      */
-    private void trackDragEdge(View row, float x) {
-        if (dragEntry == null && dragFolder == null) {
+    private void trackDragEdge(int width, float x) {
+        if ((dragEntry == null && dragFolder == null) || dragDropped) {
             return;
         }
-        int width = row.getWidth();
         if (width <= 0) {
             return;
         }
@@ -5024,6 +5155,10 @@ public class MainActivity extends EpicActivity {
     }
 
     private void dropOn(int zone, int slot) {
+        if (dragDropped) {
+            return;
+        }
+        dragDropped = true;
         if (dragFolder != null) {
             dropFolder(dragFolder, zone, slot);
             return;

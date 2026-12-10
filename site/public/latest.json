@@ -1,7 +1,7 @@
 {
-  "versionCode": 91,
-  "sha256": "cb3041da6bc520267d6db464a6a11dccee8af2128676a08a3949b23ee4412876",
-  "versionName": "1.87",
-  "url": "https://site-c0714dc1eddf490f93214697617b6e06.freebuff.page/EpicOS-1.87.apk",
-  "notes": "Tablet support: home pages reflow to six or eight columns on large screens with bigger tiles, a wider centred canvas, a roomier drawer and a readable setup column; rotation, split-screen and resizing keep the layout."
+  "versionCode": 92,
+  "sha256": "a683f2306ace1e86b4c8b2cc6302168fbd59cd3d11b73aad2702ab242931ce80",
+  "versionName": "1.88",
+  "url": "https://site-c0714dc1eddf490f93214697617b6e06.freebuff.page/EpicOS-1.88.apk",
+  "notes": "Grabbing a tile now carries it to another page: drag past the edge of the grid and the page turns, and the drop lands on the nearest slot."
 }
